@@ -26,6 +26,48 @@
 
   const formatNum = (n) => Number(n || 0).toLocaleString('en-US');
 
+  // 右侧“组员手机”用 iframe 内嵌同一页面（index.html?embed=1）：
+  // 用内存版存储与主页面隔离，避免两屏共用同一份 localStorage 状态。
+  const IS_EMBED = (() => {
+    try {
+      return new URLSearchParams(window.location.search).has('embed');
+    } catch (err) {
+      return false;
+    }
+  })();
+
+  const store = (() => {
+    if (!IS_EMBED) {
+      const ls = window.localStorage;
+      return {
+        getItem: (k) => {
+          try { return ls.getItem(k); } catch (err) { return null; }
+        },
+        setItem: (k, v) => {
+          try { ls.setItem(k, v); } catch (err) { /* noop */ }
+        },
+        removeItem: (k) => {
+          try { ls.removeItem(k); } catch (err) { /* noop */ }
+        },
+        demoKeys: () => {
+          try { return Object.keys(ls).filter((k) => k.indexOf('adoptDemo') === 0); } catch (err) { return []; }
+        },
+      };
+    }
+    const mem = new Map();
+    return {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => { mem.set(k, String(v)); },
+      removeItem: (k) => { mem.delete(k); },
+      demoKeys: () => Array.from(mem.keys()).filter((k) => k.indexOf('adoptDemo') === 0),
+    };
+  })();
+
+  if (IS_EMBED) {
+    document.documentElement.classList.add('embed');
+    try { document.body.classList.add('embed'); } catch (err) { /* noop */ }
+  }
+
   const STORAGE_KEY = 'adoptDemoState_v2';
   const DRAFT_KEY = 'adoptDemoDraft_v2';
   const POSTS_KEY = 'adoptDemoPosts_v1';
@@ -76,7 +118,7 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = store.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       const merged = { ...defaultState(), ...parsed };
@@ -89,7 +131,7 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      store.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
       /* 本地存储不可用时，演示仍在当前页面内有效 */
     }
@@ -792,7 +834,7 @@
 
   function loadPosts() {
     try {
-      const raw = localStorage.getItem(POSTS_KEY);
+      const raw = store.getItem(POSTS_KEY);
       const list = raw ? JSON.parse(raw) : [];
       return Array.isArray(list) ? list : [];
     } catch (err) {
@@ -3592,7 +3634,7 @@
 
   function saveDraft() {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(getDraftData()));
+      store.setItem(DRAFT_KEY, JSON.stringify(getDraftData()));
     } catch (err) {
       /* noop */
     }
@@ -3602,7 +3644,7 @@
   function loadDraft() {
     let draft = null;
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
+      const raw = store.getItem(DRAFT_KEY);
       if (raw) draft = JSON.parse(raw);
     } catch (err) {
       draft = null;
@@ -3804,7 +3846,7 @@
     renderCertGrid();
     updatePublishChecks();
     try {
-      localStorage.removeItem(DRAFT_KEY);
+      store.removeItem(DRAFT_KEY);
     } catch (err) {
       /* noop */
     }
@@ -4684,7 +4726,14 @@
 
   function readRoom() {
     try {
-      const saved = (localStorage.getItem(ROOM_KEY) || '').trim();
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = (params.get('room') || '').trim();
+      if (fromQuery) return sanitizeRoom(fromQuery);
+    } catch (err) {
+      /* noop */
+    }
+    try {
+      const saved = (store.getItem(ROOM_KEY) || '').trim();
       if (saved) return sanitizeRoom(saved);
     } catch (err) {
       /* noop */
@@ -4696,9 +4745,31 @@
     return `adopt-v1/${SYNC.room}/snap`;
   }
 
+  const PILL_STATE_TEXT = { on: '已联机', connecting: '连接中', off: '未联机' };
+
+  function paintScreenPill(which, state) {
+    const pill = which === 'peer' ? $('#screenPillPeer') : $('#screenPillMine');
+    if (!pill) return;
+    const key = PILL_STATE_TEXT[state] ? state : 'off';
+    pill.dataset.state = key;
+    const label = pill.querySelector('b');
+    if (label) label.textContent = PILL_STATE_TEXT[key];
+  }
+
   function setSyncUI(state, text) {
     if (syncStatusEl) syncStatusEl.textContent = text;
     if (syncDotEl) syncDotEl.dataset.state = state;
+    paintScreenPill('mine', state);
+    if (IS_EMBED && window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage(
+          { type: 'adopt-peer-status', state, text: syncStatusEl ? syncStatusEl.textContent : text, room: SYNC.room },
+          '*'
+        );
+      } catch (err) {
+        /* noop */
+      }
+    }
   }
 
   function buildSnapshot() {
@@ -4753,7 +4824,7 @@
     if (signature === SYNC.lastSent) return;
     SYNC.lastSent = signature;
     try {
-      localStorage.setItem(POSTS_KEY, JSON.stringify(userPosts));
+      store.setItem(POSTS_KEY, JSON.stringify(userPosts));
     } catch (err) {
       /* noop */
     }
@@ -4768,7 +4839,7 @@
       /* noop */
     }
     try {
-      localStorage.setItem(PING_KEY, JSON.stringify({ room: SYNC.room, payload, t: Date.now() }));
+      store.setItem(PING_KEY, JSON.stringify({ room: SYNC.room, payload, t: Date.now() }));
     } catch (err) {
       /* noop */
     }
@@ -4786,9 +4857,10 @@
     if (snap.kind === 'reset') {
       // 对端点了“重新开始演示”：本机也清空后刷新
       try {
-        Object.keys(localStorage)
-          .filter((k) => k.indexOf('adoptDemo') === 0 && k !== ROOM_KEY)
-          .forEach((k) => localStorage.removeItem(k));
+        store
+          .demoKeys()
+          .filter((k) => k !== ROOM_KEY)
+          .forEach((k) => store.removeItem(k));
       } catch (err) {
         /* noop */
       }
@@ -4858,7 +4930,7 @@
 
     if (!changed) return;
     try {
-      localStorage.setItem(POSTS_KEY, JSON.stringify(userPosts));
+      store.setItem(POSTS_KEY, JSON.stringify(userPosts));
     } catch (err) {
       /* noop */
     }
@@ -5014,7 +5086,7 @@
   function setSyncRoom(room) {
     SYNC.room = sanitizeRoom(room);
     try {
-      localStorage.setItem(ROOM_KEY, SYNC.room);
+      store.setItem(ROOM_KEY, SYNC.room);
     } catch (err) {
       /* noop */
     }
@@ -5026,7 +5098,7 @@
     }
     SYNC.bc = null;
     try {
-      if ('BroadcastChannel' in window) {
+      if (!IS_EMBED && 'BroadcastChannel' in window) {
         SYNC.bc = new BroadcastChannel('adopt-sync-' + SYNC.room);
         SYNC.bc.onmessage = (ev) => {
           try {
@@ -5043,23 +5115,118 @@
     connectMqtt();
   }
 
+  /* ------------------------------------------------------------
+     双屏舞台：中间屏（本页面）负责操控，右侧屏（iframe）是组员的手机
+     ------------------------------------------------------------ */
+
+  let peerFrameEl = null;
+  let peerFrameLoaded = false;
+
+  function notifyPeerRoom(room) {
+    if (IS_EMBED || !peerFrameLoaded || !peerFrameEl || !peerFrameEl.contentWindow) return;
+    try {
+      peerFrameEl.contentWindow.postMessage({ type: 'adopt-set-room', room }, '*');
+    } catch (err) {
+      /* noop */
+    }
+  }
+
+  function layoutDevices() {
+    if (IS_EMBED) return;
+    const stage = $('.stage');
+    const area = $('#devicesArea');
+    const devices = $('#devices');
+    const peerCol = $('#peerCol');
+    if (!stage || !area || !devices) return;
+    const wide = window.matchMedia('(min-width: 1121px)').matches;
+    if (peerCol) peerCol.classList.toggle('is-off', !wide);
+    if (!wide) {
+      area.style.width = '';
+      area.style.height = '';
+      devices.style.transform = '';
+      return;
+    }
+    ensurePeerFrame();
+    devices.style.transform = 'none';
+    const nw = devices.offsetWidth;
+    const nh = devices.offsetHeight;
+    const panel = $('.demo-panel', stage);
+    const panelW = panel && getComputedStyle(panel).display !== 'none' ? panel.offsetWidth : 0;
+    const cs = getComputedStyle(stage);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const gap = parseFloat(cs.columnGap) || 44;
+    const availW = stage.clientWidth - padX - panelW - gap;
+    const availH = window.innerHeight - 28;
+    const scale = Math.max(0.42, Math.min(1.06, availW / nw, availH / nh));
+    devices.style.transform = `scale(${scale})`;
+    area.style.width = Math.round(nw * scale) + 'px';
+    area.style.height = Math.round(nh * scale) + 'px';
+  }
+
+  function ensurePeerFrame() {
+    if (IS_EMBED) return;
+    if (!peerFrameEl) peerFrameEl = $('#peerFrame');
+    if (!peerFrameEl || peerFrameLoaded) return;
+    peerFrameLoaded = true;
+    peerFrameEl.addEventListener('load', () => {
+      // 右侧屏加载完成后，把当前房间号同步给它
+      setTimeout(() => notifyPeerRoom(SYNC.room || readRoom()), 60);
+    });
+    peerFrameEl.src = 'index.html?embed=1&room=' + encodeURIComponent(SYNC.room || readRoom());
+  }
+
+  function setupDualScreen() {
+    if (IS_EMBED) return;
+    window.addEventListener('resize', layoutDevices);
+    try {
+      const mq = window.matchMedia('(min-width: 1121px)');
+      if (mq.addEventListener) mq.addEventListener('change', layoutDevices);
+    } catch (err) {
+      /* noop */
+    }
+    window.addEventListener('message', (ev) => {
+      if (!peerFrameEl || !peerFrameEl.contentWindow || ev.source !== peerFrameEl.contentWindow) return;
+      const data = ev.data;
+      if (!data || data.type !== 'adopt-peer-status') return;
+      paintScreenPill('peer', data.state);
+    });
+    layoutDevices();
+    // 右侧屏刚开始加载时可能已经错过一次 room 通知，稍后再补一次
+    setTimeout(() => notifyPeerRoom(SYNC.room || readRoom()), 1500);
+  }
+
+  // 组员屏（iframe 内）：接收主页面发来的房间切换 / 复位指令
+  if (IS_EMBED) {
+    window.addEventListener('message', (ev) => {
+      const data = ev.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'adopt-set-room') {
+        const next = sanitizeRoom(data.room);
+        if (next !== SYNC.room) setSyncRoom(next);
+      }
+    });
+  }
+
   function setupSync() {
     SYNC.room = readRoom();
     if (syncRoomInput) syncRoomInput.value = SYNC.room;
-    window.addEventListener('storage', (ev) => {
-      if (ev.key !== PING_KEY || !ev.newValue) return;
-      try {
-        const data = JSON.parse(ev.newValue);
-        if (!data || data.room !== SYNC.room || !data.payload) return;
-        handleIncoming(JSON.parse(data.payload));
-      } catch (err) {
-        /* noop */
-      }
-    });
+    if (!IS_EMBED) {
+      window.addEventListener('storage', (ev) => {
+        if (ev.key !== PING_KEY || !ev.newValue) return;
+        try {
+          const data = JSON.parse(ev.newValue);
+          if (!data || data.room !== SYNC.room || !data.payload) return;
+          handleIncoming(JSON.parse(data.payload));
+        } catch (err) {
+          /* noop */
+        }
+      });
+    }
     if (syncApplyBtn) {
       syncApplyBtn.addEventListener('click', () => {
         const next = sanitizeRoom(syncRoomInput ? syncRoomInput.value : '');
         setSyncRoom(next);
+        notifyPeerRoom(next);
         showToast(`已切换到联机房间：${next}`);
       });
     }
@@ -5113,11 +5280,12 @@
       }
       setTimeout(() => {
         try {
-          Object.keys(localStorage)
-            .filter((k) => k.indexOf('adoptDemo') === 0 && k !== ROOM_KEY)
-            .forEach((k) => localStorage.removeItem(k));
-          localStorage.removeItem('adoptDemoState_v1');
-          localStorage.removeItem('adoptDemoDraft_v1');
+          store
+            .demoKeys()
+            .filter((k) => k !== ROOM_KEY)
+            .forEach((k) => store.removeItem(k));
+          store.removeItem('adoptDemoState_v1');
+          store.removeItem('adoptDemoDraft_v1');
         } catch (err) {
           /* noop */
         }
@@ -5127,6 +5295,7 @@
   }
 
   setupSync();
+  setupDualScreen();
   setupSimVideo();
   syncHomeUI();
   renderFeed();
