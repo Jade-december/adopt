@@ -4006,9 +4006,20 @@
   });
 
   $('#homeFeed').addEventListener('click', (event) => {
+    if (event.target.closest('#homeAdoptCard')) return;
     if (event.target.closest('.rail-avatar') || event.target.closest('.rail-btn')) return;
-    showToast('刷到流浪动物内容时，可以点上方「爱心领养」看看待领养的毛孩子');
+    showToast('刷到流浪动物内容时，可以直接点卡片申请，或点上方「爱心领养」看看待领养的毛孩子');
   });
+
+  // 视频页里的「爱心领养」卡片：一步直达领养资料填写（背后停在对应宠物详情页）
+  const homeAdoptCard = $('#homeAdoptCard');
+  if (homeAdoptCard) {
+    homeAdoptCard.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openDetail('xiaoju');
+      openApplySheet('xiaoju');
+    });
+  }
 
   $('#homeFollowBtn').addEventListener('click', (event) => {
     event.stopPropagation();

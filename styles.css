@@ -6449,3 +6449,121 @@ body.embed .phone {
 .status-sync[data-state="off"] i {
   background: #e2665a;
 }
+
+/* 视频页（同城首页）里的「爱心领养」卡片：仿抖音购物卡样式，点击直达领养申请填写 */
+.home-adopt-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 9px 11px 9px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  background: rgba(22, 18, 15, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.home-adopt-card:active {
+  transform: scale(0.985);
+  background: rgba(22, 18, 15, 0.72);
+}
+
+.hac-ico {
+  flex: none;
+  width: 31px;
+  height: 31px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: linear-gradient(150deg, #ff8a5b 0%, #ff5a3c 100%);
+  color: #fff;
+  box-shadow: 0 6px 14px -8px rgba(255, 90, 60, 0.9);
+  animation: hacGlow 2.6s ease-in-out infinite;
+}
+
+.hac-ico .ico {
+  width: 17px;
+  height: 17px;
+}
+
+@keyframes hacGlow {
+  0%, 100% { box-shadow: 0 6px 14px -8px rgba(255, 90, 60, 0.85); }
+  50% { box-shadow: 0 6px 20px -6px rgba(255, 122, 76, 0.95); }
+}
+
+.hac-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hac-line1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hac-line1 b {
+  flex: none;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.hac-line1 i {
+  flex: none;
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.hac-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: #fff;
+}
+
+.hac-line2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hac-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.hac-go {
+  flex: none;
+  font-weight: 750;
+  color: #ffd0a8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hac-ico {
+    animation: none;
+  }
+}
