@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>组员实时画面</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+    }
+
+    body {
+      font-family: var(--font);
+    }
+
+    #mirrorMount {
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 内嵌 iframe 宽度 ≤600px 会命中手机端样式，这里强制保留和主屏一致的手机外壳 */
+    #mirrorMount .phone {
+      width: 100vw !important;
+      height: 100dvh !important;
+      border: 9px solid #151312 !important;
+      border-radius: 54px !important;
+      box-shadow: none !important;
+    }
+
+    .mirror-wait {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 0 40px;
+      text-align: center;
+      border-radius: 54px;
+      background: var(--paper);
+      color: #6e6156;
+    }
+
+    body.has-frame .mirror-wait {
+      display: none;
+    }
+
+    .mirror-wait i {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--pink-soft);
+      position: relative;
+    }
+
+    .mirror-wait i::after {
+      content: "";
+      position: absolute;
+      inset: 13px;
+      border-radius: 50%;
+      background: var(--pink);
+      animation: mirrorPulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes mirrorPulse {
+      0%, 100% { transform: scale(0.72); opacity: 0.45; }
+      50% { transform: scale(1); opacity: 1; }
+    }
+
+    .mirror-wait b {
+      font-size: 15px;
+      color: #241c17;
+      font-weight: 750;
+    }
+
+    .mirror-wait span {
+      font-size: 11.5px;
+      line-height: 1.75;
+      color: #74675c;
+    }
+
+    .mirror-wait em {
+      font-style: normal;
+      font-weight: 750;
+      color: #241c17;
+    }
+  </style>
+</head>
+<body>
+  <div id="mirrorMount" aria-hidden="true"></div>
+  <div class="mirror-wait" id="mirrorWait">
+    <i></i>
+    <b>等待组员加入…</b>
+    <span>组员用另一台设备打开同一个链接，<br>房间码 <em id="mirrorRoom">5207</em>，她的操作会实时显示在这里。</span>
+  </div>
+
+  <script src="vendor/mqtt.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var params = new URLSearchParams(window.location.search);
+      var room = (params.get('room') || '5207').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || '5207';
+      var ignore = params.get('ignore') || '';
+      var mount = document.getElementById('mirrorMount');
+      var roomEl = document.getElementById('mirrorRoom');
+      if (roomEl) roomEl.textContent = room;
+
+      var FRAME_TOPIC = 'adopt-v1/' + room + '/mirror';
+      var REQ_TOPIC = 'adopt-v1/' + room + '/mirror-req';
+      var MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
+
+      var lastHtml = '';
+      var hasFrame = false;
+      var client = null;
+      var connected = false;
+      var reqTimer = 0;
+
+      function post(state, text) {
+        try {
+          window.parent.postMessage({ type: 'adopt-peer-status', state: state, text: text, room: room }, '*');
+        } catch (err) {
+          /* noop */
+        }
+      }
+
+      function applyScroll() {
+        var list = mount.querySelectorAll('[data-mscroll]');
+        for (var i = 0; i < list.length; i += 1) {
+          var el = list[i];
+          var top = Number(el.getAttribute('data-mscroll')) || 0;
+          el.removeAttribute('data-mscroll');
+          try {
+            el.scrollTop = top;
+          } catch (err) {
+            /* noop */
+          }
+        }
+      }
+
+      function render(html) {
+        if (!html || html === lastHtml) return;
+        lastHtml = html;
+        mount.innerHTML = html;
+        applyScroll();
+        if (!hasFrame) {
+          hasFrame = true;
+          document.body.classList.add('has-frame');
+          post('on', '已联机 · ' + room);
+        }
+      }
+
+      function requestFrame() {
+        if (!client || !connected) return;
+        try {
+          client.publish(REQ_TOPIC, JSON.stringify({ from: 'mirror-viewer', room: room, ts: Date.now() }), { qos: 0 });
+        } catch (err) {
+          /* noop */
+        }
+      }
+
+      function connect() {
+        if (!window.mqtt) {
+          post('off', '联机组件未加载');
+          return;
+        }
+        try {
+          client = window.mqtt.connect(MQTT_URL, {
+            clientId: 'mirror_' + Math.random().toString(16).slice(2, 10),
+            connectTimeout: 8000,
+            reconnectPeriod: 4000,
+            clean: true,
+            keepalive: 30,
+          });
+        } catch (err) {
+          post('off', '联机不可用');
+          return;
+        }
+
+        client.on('connect', function () {
+          connected = true;
+          client.subscribe(FRAME_TOPIC, { qos: 0 });
+          requestFrame();
+          if (!hasFrame) post('waiting', '等待组员打开链接…');
+          clearInterval(reqTimer);
+          reqTimer = setInterval(function () {
+            if (hasFrame) {
+              clearInterval(reqTimer);
+              return;
+            }
+            requestFrame();
+          }, 2400);
+        });
+
+        client.on('message', function (topic, payload) {
+          if (topic !== FRAME_TOPIC) return;
+          try {
+            var data = JSON.parse(payload.toString());
+            if (!data || data.room !== room || !data.html) return;
+            if (ignore && data.from === ignore) return;
+            render(data.html);
+          } catch (err) {
+            /* noop */
+          }
+        });
+
+        client.on('reconnect', function () {
+          connected = false;
+          if (!hasFrame) post('waiting', '等待组员打开链接…');
+        });
+
+        client.on('close', function () {
+          connected = false;
+          if (!hasFrame) post('off', '未联机');
+        });
+
+        client.on('error', function () {
+          /* 由 reconnect / close 统一提示 */
+        });
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

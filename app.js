@@ -4745,7 +4745,7 @@
     return `adopt-v1/${SYNC.room}/snap`;
   }
 
-  const PILL_STATE_TEXT = { on: '已联机', connecting: '连接中', off: '未联机' };
+  const PILL_STATE_TEXT = { on: '已联机', connecting: '连接中', waiting: '等待组员', off: '未联机' };
 
   function paintScreenPill(which, state) {
     const pill = which === 'peer' ? $('#screenPillPeer') : $('#screenPillMine');
@@ -5041,11 +5041,20 @@
           if (SYNC.mq !== client) return;
           setSyncUI('on', `已联机 · ${SYNC.room}`);
         });
+        client.subscribe(mirrorReqTopic(), { qos: 0 });
         SYNC.lastSent = '';
         scheduleSync();
+        // 连接/重连后主动广播一次当前画面；并响应右侧镜像屏的“请求画面”
+        mirrorLastHTML = '';
+        scheduleMirror(true);
       });
       client.on('message', (topic, payload) => {
-        if (SYNC.mq !== client || topic !== syncTopic()) return;
+        if (SYNC.mq !== client) return;
+        if (topic === mirrorReqTopic()) {
+          scheduleMirror(true);
+          return;
+        }
+        if (topic !== syncTopic()) return;
         try {
           handleIncoming(JSON.parse(payload.toString()));
         } catch (err) {
@@ -5112,6 +5121,7 @@
       /* noop */
     }
     SYNC.lastSent = '';
+    mirrorLastHTML = '';
     connectMqtt();
   }
 
@@ -5121,11 +5131,17 @@
 
   let peerFrameEl = null;
   let peerFrameLoaded = false;
+  let peerMirrorSrc = '';
 
+  // 右侧屏只是一个“实时画面”查看器：加载 mirror.html，显示房间里另一台设备广播的屏幕
   function notifyPeerRoom(room) {
-    if (IS_EMBED || !peerFrameLoaded || !peerFrameEl || !peerFrameEl.contentWindow) return;
+    if (IS_EMBED || !peerFrameLoaded || !peerFrameEl) return;
+    const next = 'mirror.html?room=' + encodeURIComponent(room) + '&ignore=' + encodeURIComponent(APP_ID);
+    if (peerMirrorSrc === next) return;
+    peerMirrorSrc = next;
+    paintScreenPill('peer', 'waiting');
     try {
-      peerFrameEl.contentWindow.postMessage({ type: 'adopt-set-room', room }, '*');
+      peerFrameEl.src = next;
     } catch (err) {
       /* noop */
     }
@@ -5168,11 +5184,7 @@
     if (!peerFrameEl) peerFrameEl = $('#peerFrame');
     if (!peerFrameEl || peerFrameLoaded) return;
     peerFrameLoaded = true;
-    peerFrameEl.addEventListener('load', () => {
-      // 右侧屏加载完成后，把当前房间号同步给它
-      setTimeout(() => notifyPeerRoom(SYNC.room || readRoom()), 60);
-    });
-    peerFrameEl.src = 'index.html?embed=1&room=' + encodeURIComponent(SYNC.room || readRoom());
+    notifyPeerRoom(SYNC.room || readRoom());
   }
 
   function setupDualScreen() {
@@ -5205,6 +5217,115 @@
         if (next !== SYNC.room) setSyncRoom(next);
       }
     });
+  }
+
+  /* ------------------------------------------------------------
+     画面镜像：把本设备的手机屏幕（当前视图 + 弹层 + 输入值）广播给房间里另一台设备
+     ------------------------------------------------------------ */
+
+  let mirrorTimer = 0;
+  let mirrorForce = false;
+  let mirrorLastHTML = '';
+  let mirrorObserver = null;
+
+  function mirrorTopic() {
+    return `adopt-v1/${SYNC.room}/mirror`;
+  }
+
+  function mirrorReqTopic() {
+    return `adopt-v1/${SYNC.room}/mirror-req`;
+  }
+
+  function captureMirrorFrame() {
+    if (!phone) return null;
+    try {
+      const clone = phone.cloneNode(true);
+      const originals = phone.querySelectorAll('*');
+      const clones = clone.querySelectorAll('*');
+      const len = Math.min(originals.length, clones.length);
+      for (let i = 0; i < len; i += 1) {
+        const o = originals[i];
+        const c = clones[i];
+        const tag = o.tagName;
+        if (tag === 'INPUT') {
+          const type = (o.type || '').toLowerCase();
+          if (type === 'file') continue;
+          if (type === 'checkbox' || type === 'radio') {
+            if (o.checked) c.setAttribute('checked', '');
+            else c.removeAttribute('checked');
+          } else {
+            c.setAttribute('value', o.value);
+          }
+        } else if (tag === 'TEXTAREA') {
+          c.textContent = o.value;
+        } else if (tag === 'SELECT') {
+          const opts = o.options || [];
+          const cOpts = c.options || [];
+          for (let j = 0; j < opts.length && j < cOpts.length; j += 1) {
+            if (j === o.selectedIndex) cOpts[j].setAttribute('selected', '');
+            else cOpts[j].removeAttribute('selected');
+          }
+        }
+        if (o.scrollTop > 0 && o.scrollHeight > o.clientHeight + 2) {
+          c.setAttribute('data-mscroll', String(Math.round(o.scrollTop)));
+        } else if (c.hasAttribute('data-mscroll')) {
+          c.removeAttribute('data-mscroll');
+        }
+      }
+      clone.querySelectorAll('.view:not(.active)').forEach((el) => el.remove());
+      const layer = clone.querySelector('#sheetLayer');
+      if (layer && !layer.classList.contains('open')) layer.innerHTML = '';
+      return { html: clone.outerHTML, mode: phone.dataset.mode || 'dark' };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function flushMirror() {
+    if (IS_EMBED) return;
+    if (!SYNC.mq || !SYNC.mqConnected || !SYNC.room) return;
+    const frame = captureMirrorFrame();
+    if (!frame || !frame.html) return;
+    if (!mirrorForce && frame.html === mirrorLastHTML) return;
+    mirrorForce = false;
+    mirrorLastHTML = frame.html;
+    try {
+      SYNC.mq.publish(
+        mirrorTopic(),
+        JSON.stringify({ from: APP_ID, room: SYNC.room, mode: frame.mode, html: frame.html, ts: Date.now() }),
+        { qos: 0 }
+      );
+    } catch (err) {
+      /* noop */
+    }
+  }
+
+  function scheduleMirror(force) {
+    if (IS_EMBED) return;
+    if (force) mirrorForce = true;
+    if (mirrorTimer) return;
+    mirrorTimer = setTimeout(() => {
+      mirrorTimer = 0;
+      flushMirror();
+    }, 90);
+  }
+
+  function setupMirrorPublisher() {
+    if (IS_EMBED || !phone || typeof MutationObserver === 'undefined') return;
+    mirrorObserver = new MutationObserver(() => scheduleMirror(false));
+    mirrorObserver.observe(phone, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'style', 'data-mode'],
+    });
+    document.addEventListener('input', (ev) => { if (phone.contains(ev.target)) scheduleMirror(false); }, true);
+    document.addEventListener('change', (ev) => { if (phone.contains(ev.target)) scheduleMirror(false); }, true);
+    document.addEventListener('scroll', (ev) => {
+      if (ev.target && ev.target !== document && phone.contains(ev.target)) scheduleMirror(false);
+    }, true);
+    window.addEventListener('resize', () => scheduleMirror(false));
   }
 
   function setupSync() {
@@ -5303,4 +5424,6 @@
   renderHardPicker();
   renderCertGrid();
   updatePublishChecks();
+  setupMirrorPublisher();
+  scheduleMirror(true);
 })();

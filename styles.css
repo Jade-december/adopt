@@ -6338,6 +6338,20 @@ p {
   animation: syncPulse 1.1s infinite ease-in-out;
 }
 
+.screen-pill[data-state="waiting"] {
+  border-color: #f1dfc0;
+  background: #fff8ec;
+}
+
+.screen-pill[data-state="waiting"] i {
+  background: #e8a541;
+  animation: syncPulse 1.1s infinite ease-in-out;
+}
+
+.screen-pill[data-state="waiting"] b {
+  color: #a36c17;
+}
+
 .screen-pill[data-state="on"] {
   border-color: #cfe8dd;
   background: #f1faf6;
