@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#16110f">
   <title>爱心领养 · 抖音同城新增板块交互原型</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff4f6d'/%3E%3Cpath d='M32 51S13 39.5 13 25.7A10.4 10.4 0 0 1 32 19.6a10.4 10.4 0 0 1 19 6.1C51 39.5 32 51 32 51z' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
 </head>
 <body>
   <!-- SVG 图标库 -->
@@ -76,7 +76,7 @@
           <input id="syncRoomInput" type="text" maxlength="24" placeholder="两台设备填同一个房间码，默认 5207" autocomplete="off">
           <button id="syncApplyBtn" type="button">联机</button>
         </div>
-        <p class="sync-tip" id="syncTip">中间屏是<strong>我（演示者）</strong>的手机；右侧屏实时显示<strong>组员自己设备</strong>的操作画面（只观看）。组员用另一台设备打开同一个链接、房间码 <strong>5207</strong>：你发布领养信息，她那里会立刻收到提示并申请；通过 AI 初筛的申请会实时出现在送养方的「我的 → 收到」里。</p>
+        <p class="sync-tip" id="syncTip">中间屏是<strong>我（演示者）</strong>的手机；右侧屏实时显示<strong>组员设备</strong>上的操作画面（只观看）。组员用手机打开同一个链接即可，手机端会自动进入房间 <strong>5207</strong>（不需要输入房间码）：你发布领养信息，她那里会立刻收到提示并申请；通过 AI 初筛的申请会实时出现在送养方的「我的 → 收到」里。</p>
         <div class="sync-screens" aria-hidden="true">
           <span class="screen-pill" id="screenPillMine" data-state="off"><i></i>中间屏 · 我<b>未联机</b></span>
           <span class="screen-pill" id="screenPillPeer" data-state="off"><i></i>右侧屏 · 组员<b>未联机</b></span>
@@ -86,7 +86,7 @@
       <div class="demo-actions">
         <button class="demo-reset" id="resetDemoBtn" type="button">重新开始演示</button>
       </div>
-      <p class="demo-foot">390 × 844 手机尺寸 · 仅作课程交互演示，页面内数据均为示例</p>
+      <p class="demo-foot">390 × 844 手机尺寸 · 仅作课程交互演示，页面内数据均为示例 · 联机修复版 12-23b</p>
     </aside>
 
     <div class="devices-area" id="devicesArea">
@@ -98,6 +98,7 @@
         <!-- 状态栏 -->
         <div class="status-bar" aria-hidden="true">
           <span class="status-time" id="statusTime">21:26</span>
+          <span class="status-sync" id="statusSync" data-state="connecting"><i></i><em id="statusSyncText">联机中</em></span>
           <div class="status-icons">
             <span class="signal-bars"><i></i><i></i><i></i><i></i></span>
             <span class="net-label">5G</span>
@@ -563,7 +564,7 @@
     </div>
   </div>
 
-  <script src="vendor/mqtt.min.js"></script>
-  <script src="app.js"></script>
+  <script src="vendor/mqtt.min.js?v=20261223b"></script>
+  <script src="app.js?v=20261223b"></script>
 </body>
 </html>

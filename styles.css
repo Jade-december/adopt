@@ -6393,3 +6393,59 @@ body.embed .phone {
   border-radius: 54px;
   box-shadow: none;
 }
+
+/* 状态栏中间：房间号 + 联机状态小胶囊（手机端也能确认自己是否联上） */
+.status-sync {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.status-sync i {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: #9b8f83;
+  flex: none;
+}
+
+.status-sync em {
+  font-style: normal;
+}
+
+.status-sync[data-state="connecting"] i {
+  background: #e8a541;
+  animation: syncPulse 1.1s infinite ease-in-out;
+}
+
+.status-sync[data-state="on"] {
+  color: #dff6ec;
+  background: rgba(34, 160, 124, 0.26);
+}
+
+.status-sync[data-state="on"] i {
+  background: #3ddba4;
+}
+
+.status-sync[data-state="off"] {
+  color: #f3c3c3;
+  background: rgba(192, 57, 43, 0.26);
+}
+
+.status-sync[data-state="off"] i {
+  background: #e2665a;
+}

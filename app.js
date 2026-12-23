@@ -4701,6 +4701,8 @@
   const syncStatusEl = $('#syncStatus');
   const syncDotEl = $('#syncDot');
   const syncBannerEl = $('#syncBanner');
+  const statusSyncEl = $('#statusSync');
+  const statusSyncTextEl = $('#statusSyncText');
 
   const SYNC = {
     ready: false,
@@ -4756,10 +4758,34 @@
     if (label) label.textContent = PILL_STATE_TEXT[key];
   }
 
+  // 手机状态栏中间的小胶囊：让组员在自己手机上也能一眼确认「房间号 + 是否联上」
+  function paintStatusChip(state) {
+    if (!statusSyncEl) return;
+    const key = state === 'on' ? 'on' : state === 'connecting' ? 'connecting' : 'off';
+    if (statusSyncEl.dataset.state !== key) statusSyncEl.dataset.state = key;
+    const label = key === 'on' ? `${SYNC.room} 已联机` : key === 'connecting' ? '联机中…' : '未联机';
+    if (statusSyncTextEl && statusSyncTextEl.textContent !== label) statusSyncTextEl.textContent = label;
+  }
+
+  let lastSyncToastState = '';
+
   function setSyncUI(state, text) {
     if (syncStatusEl) syncStatusEl.textContent = text;
     if (syncDotEl) syncDotEl.dataset.state = state;
     paintScreenPill('mine', state);
+    paintStatusChip(state);
+    // 手机端（看不到左侧面板）用轻提示告知联机结果，组员才知道自己有没有进房间
+    if (!IS_EMBED && window.innerWidth <= 1120) {
+      const label = text || '';
+      if (state === 'on' && lastSyncToastState !== 'on') {
+        showToast(`已联机 · 房间 ${SYNC.room}`, 2600);
+      } else if (state === 'off' && label.indexOf('仅同机') !== -1) {
+        showToast('联机组件未加载，请刷新页面', 3200);
+      } else if (state === 'off' && lastSyncToastState === 'on') {
+        showToast('联机断开，正在重连…', 2600);
+      }
+    }
+    lastSyncToastState = state;
     if (IS_EMBED && window.parent && window.parent !== window) {
       try {
         window.parent.postMessage(

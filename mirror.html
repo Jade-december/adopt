@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>组员实时画面</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
   <style>
     html,
     body {
@@ -101,8 +101,8 @@
   <div id="mirrorMount" aria-hidden="true"></div>
   <div class="mirror-wait" id="mirrorWait">
     <i></i>
-    <b>等待组员加入…</b>
-    <span>组员用另一台设备打开同一个链接，<br>房间码 <em id="mirrorRoom">5207</em>，她的操作会实时显示在这里。</span>
+    <b id="mirrorWaitTitle">等待组员加入…</b>
+    <span id="mirrorWaitNote">组员用手机打开同一个链接，会自动进入房间 <em id="mirrorRoom">5207</em>（无需输入房间码），她的操作会实时显示在这里。</span>
   </div>
 
   <script src="vendor/mqtt.min.js"></script>
@@ -119,6 +119,7 @@
 
       var FRAME_TOPIC = 'adopt-v1/' + room + '/mirror';
       var REQ_TOPIC = 'adopt-v1/' + room + '/mirror-req';
+      var SNAP_TOPIC = 'adopt-v1/' + room + '/snap';
       var MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
 
       var lastHtml = '';
@@ -126,6 +127,43 @@
       var client = null;
       var connected = false;
       var reqTimer = 0;
+      var waitTitleEl = document.getElementById('mirrorWaitTitle');
+      var waitNoteEl = document.getElementById('mirrorWaitNote');
+      var peerSeenAt = 0;
+      var peerWaitTimer = 0;
+      var WAIT_DEFAULT_TITLE = '等待组员加入…';
+      var WAIT_DEFAULT_NOTE = '组员用手机打开同一个链接，会自动进入房间 <em id="mirrorRoom">' + room + '</em>（无需输入房间码），她的操作会实时显示在这里。';
+
+      function setWait(title, note) {
+        if (waitTitleEl && waitTitleEl.textContent !== title) waitTitleEl.textContent = title;
+        if (waitNoteEl) {
+          if (note === 'default') {
+            if (waitNoteEl.dataset.mode !== 'default') { waitNoteEl.innerHTML = WAIT_DEFAULT_NOTE; waitNoteEl.dataset.mode = 'default'; }
+          } else if (waitNoteEl.dataset.note !== note) {
+            waitNoteEl.innerHTML = note;
+            waitNoteEl.dataset.note = note;
+            waitNoteEl.dataset.mode = 'custom';
+          }
+        }
+      }
+
+      function refreshWait() {
+        if (hasFrame) return;
+        var fresh = peerSeenAt && Date.now() - peerSeenAt < 12000;
+        if (fresh) {
+          setWait('组员已进入房间 ' + room + '…', '正在等她的手机把画面传过来。若一直没出现：让组员在手机上刷新页面，或重新打开最新链接（旧页面缓存不会传画面）。');
+          if (!peerWaitTimer) {
+            peerWaitTimer = setInterval(function () {
+              if (hasFrame) { clearInterval(peerWaitTimer); peerWaitTimer = 0; return; }
+              if (!peerSeenAt || Date.now() - peerSeenAt >= 12000) {
+                clearInterval(peerWaitTimer); peerWaitTimer = 0; refreshWait();
+              }
+            }, 1200);
+          }
+        } else {
+          setWait(WAIT_DEFAULT_TITLE, 'default');
+        }
+      }
 
       function post(state, text) {
         try {
@@ -156,6 +194,7 @@
         applyScroll();
         if (!hasFrame) {
           hasFrame = true;
+          if (peerWaitTimer) { clearInterval(peerWaitTimer); peerWaitTimer = 0; }
           document.body.classList.add('has-frame');
           post('on', '已联机 · ' + room);
         }
@@ -191,8 +230,12 @@
         client.on('connect', function () {
           connected = true;
           client.subscribe(FRAME_TOPIC, { qos: 0 });
+          client.subscribe(SNAP_TOPIC, { qos: 0 });
           requestFrame();
-          if (!hasFrame) post('waiting', '等待组员打开链接…');
+          if (!hasFrame) {
+            post('waiting', '等待组员打开链接…');
+            refreshWait();
+          }
           clearInterval(reqTimer);
           reqTimer = setInterval(function () {
             if (hasFrame) {
@@ -200,12 +243,24 @@
               return;
             }
             requestFrame();
+            refreshWait();
           }, 2400);
         });
 
         client.on('message', function (topic, payload) {
-          if (topic !== FRAME_TOPIC) return;
           try {
+            if (topic === SNAP_TOPIC) {
+              var snap = JSON.parse(payload.toString());
+              if (!snap || snap.room !== room || !snap.from) return;
+              if (ignore && snap.from === ignore) return;
+              peerSeenAt = Date.now();
+              if (!hasFrame) {
+                refreshWait();
+                post('waiting', '组员已进入，等待画面…');
+              }
+              return;
+            }
+            if (topic !== FRAME_TOPIC) return;
             var data = JSON.parse(payload.toString());
             if (!data || data.room !== room || !data.html) return;
             if (ignore && data.from === ignore) return;
