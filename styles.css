@@ -6567,3 +6567,493 @@ body.embed .phone {
     animation: none;
   }
 }
+
+/* ============================================================
+   领养回访：平台见证的回访约定卡片（客服卡片风格）与回访表单
+   ============================================================ */
+
+.chat-sys.warn {
+  background: #fff1df;
+  color: #a3611b;
+  font-weight: 600;
+}
+
+.chat-fu-row {
+  display: flex;
+  padding: 2px 0;
+}
+
+.fu-card {
+  width: 100%;
+  padding: 12px 13px 11px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #f0e2d5;
+  box-shadow: 0 12px 28px -22px rgba(90, 55, 25, 0.62);
+  color: #221b16;
+}
+
+.fu-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fu-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(150deg, #ff8a5b, #ff4f6d);
+  color: #fff;
+}
+
+.fu-mark .ico {
+  width: 12px;
+  height: 12px;
+}
+
+.fu-brand-name {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #221b16;
+  letter-spacing: 0.02em;
+}
+
+.fu-brand-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  color: #9b8e82;
+}
+
+.fu-pill {
+  flex: none;
+  margin-left: auto;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  background: #fff1e2;
+  color: #b1682a;
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.fu-card.fu-filled .fu-pill {
+  background: #edf3ff;
+  color: #3d6cae;
+}
+
+.fu-card.fu-done .fu-pill {
+  background: #e2f2eb;
+  color: #1f7a63;
+}
+
+.fu-card.fu-retry .fu-pill {
+  background: #fdecec;
+  color: #c4483c;
+}
+
+.fu-title {
+  margin: 8px 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #1d1612;
+}
+
+.fu-prod {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px;
+  border-radius: 11px;
+  background: #f8f4ef;
+}
+
+.fu-thumb {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #efe7dd;
+}
+
+.fu-prod-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.fu-prod-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #241c16;
+}
+
+.fu-prod-due {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ff3b5c;
+  letter-spacing: 0.01em;
+}
+
+.fu-points {
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fu-points li {
+  position: relative;
+  padding-left: 11px;
+  font-size: 10.8px;
+  line-height: 1.62;
+  color: #3a322b;
+}
+
+.fu-points li::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 6px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #2a221c;
+}
+
+.fu-points mark {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, transparent 20%, #ffdbe4 20%, #ffdbe4 94%, transparent 94%);
+  color: #1e1713;
+  font-weight: 800;
+}
+
+.fu-answers,
+.fu-recap {
+  margin-top: 10px;
+  padding: 9px 10px 8px;
+  border-radius: 11px;
+  background: #fbf7f2;
+  border: 1px dashed #eadccd;
+}
+
+.fu-answers-head,
+.fu-recap-head {
+  margin-bottom: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #9a7a5d;
+}
+
+.fu-answer {
+  display: flex;
+  gap: 8px;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.fu-answer + .fu-answer {
+  margin-top: 3px;
+}
+
+.fu-answer span {
+  flex: none;
+  width: 30px;
+  color: #9a8d80;
+}
+
+.fu-answer b {
+  min-width: 0;
+  font-weight: 650;
+  color: #2c241d;
+  word-break: break-word;
+}
+
+.fu-result {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: #f1faf6;
+  border: 1px solid #cfe8dd;
+}
+
+.fu-result.follow {
+  background: #fff6ec;
+  border-color: #f4ddc2;
+}
+
+.fu-result-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #1c7d62;
+}
+
+.fu-result.follow .fu-result-head {
+  color: #a3611b;
+}
+
+.fu-result-head .ico {
+  width: 13px;
+  height: 13px;
+}
+
+.fu-result-note {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.55;
+  color: #6b5f54;
+}
+
+.fu-result-stamp {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-top: 7px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: #1f8a70;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.fu-result.follow .fu-result-stamp {
+  background: #d9822b;
+}
+
+.fu-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-top: 10px;
+}
+
+.fu-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  color: #a3978a;
+  white-space: nowrap;
+}
+
+.fu-lock .ico {
+  width: 10px;
+  height: 10px;
+}
+
+.fu-wait {
+  margin-left: auto;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #8d8073;
+  white-space: nowrap;
+}
+
+.fu-cta {
+  flex: none;
+  margin-left: auto;
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff9a3d 0%, #ff4f6d 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 8px 16px -8px rgba(255, 79, 109, 0.7);
+  transition: transform 0.15s;
+}
+
+.fu-cta:active {
+  transform: scale(0.97);
+}
+
+.fu-cta.retry {
+  background: linear-gradient(135deg, #ffb648, #ff7a4a);
+  box-shadow: 0 8px 16px -8px rgba(255, 122, 74, 0.65);
+}
+
+/* 回访信息 / 回访结果表单弹层 */
+
+.fu-form {
+  padding-top: 4px;
+}
+
+.fu-pet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid #f0e4d8;
+}
+
+.fu-pet img {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #efe7dd;
+}
+
+.fu-pet b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  color: #231c17;
+}
+
+.fu-pet span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #93867a;
+}
+
+.fu-intro {
+  display: flex;
+  gap: 5px;
+  margin: 10px 2px 2px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: #7d7064;
+}
+
+.fu-intro .ico {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  color: #b09a86;
+}
+
+.fu-field {
+  margin-top: 12px;
+}
+
+.fu-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 7px;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #2b231d;
+}
+
+.fu-label span {
+  font-size: 9px;
+  font-weight: 600;
+  color: #a09386;
+}
+
+.fu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fu-chip {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #eadfd3;
+  color: #584c41;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.fu-chip.on {
+  background: #fff0f3;
+  border-color: #ff9db0;
+  color: #d92b4f;
+  font-weight: 750;
+  box-shadow: inset 0 0 0 1px #ff9db0;
+}
+
+.fu-level-chips .fu-chip {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(50% - 3px);
+  height: 36px;
+}
+
+.fu-note {
+  display: block;
+  width: 100%;
+  height: 66px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid #eadfd3;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #2b231d;
+  resize: none;
+}
+
+.fu-note::placeholder {
+  color: #b3a79a;
+}
+
+.fu-note:focus {
+  border-color: #ffb0bf;
+  box-shadow: 0 0 0 3px rgba(255, 143, 163, 0.16);
+}
+
+.fu-form .primary-btn {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.fu-foot-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 9px 0 0;
+  text-align: center;
+  font-size: 9.5px;
+  color: #9a8d80;
+}
+
+.fu-foot-note .ico {
+  width: 11px;
+  height: 11px;
+}

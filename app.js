@@ -2918,6 +2918,423 @@
     return !!(app && app.ownerId && app.applicantId && app.ownerId !== app.applicantId);
   }
 
+  /* ------------------------------------------------------------
+     领养回访：平台见证的回访约定卡片（客服卡片）
+     领养人填写近况 → 送养方填写回访结果 → 好则系统确认「爱宠很适应」，不好则顺延 14 天二次回访
+     ------------------------------------------------------------ */
+
+  const FU_ADAPT_OPTIONS = ['很适应，已经黏人了', '基本适应，还有点谨慎', '还在适应，有点应激'];
+  const FU_EAT_OPTIONS = ['正常', '一般', '需要留意'];
+  const FU_HEALTH_OPTIONS = ['健康，没有异常', '有点小状况，已咨询医生'];
+
+  let followupDraft = null;
+
+  function fuThumbSrc(card) {
+    const media = card && Array.isArray(card.media) ? card.media[0] : null;
+    return media && media.src ? media.src : 'assets/card_xiaoju.jpg';
+  }
+
+  function followupDueLabel(round) {
+    return round <= 1 ? '领养后第 7 天' : `第 ${7 + (round - 1) * 14} 天（顺延 14 天）`;
+  }
+
+  function followupRoundName(round) {
+    return round <= 1 ? '第 1 次回访' : `第 ${round} 次回访`;
+  }
+
+  function makeFollowup(round) {
+    return { round, dueLabel: followupDueLabel(round), status: 'proposed', adopter: null, result: null };
+  }
+
+  function latestFollowup(app) {
+    const chat = Array.isArray(app && app.chat) ? app.chat : [];
+    for (let i = chat.length - 1; i >= 0; i -= 1) {
+      const m = chat[i];
+      if (m && m.type === 'followup' && m.followup) return { msg: m, index: i };
+    }
+    return null;
+  }
+
+  function followupCardHTML(app, card, msg, index, isOwner) {
+    const f = msg.followup || {};
+    const round = f.round || 1;
+    const status = f.status || 'proposed';
+    const a = f.adopter || null;
+    const r = f.result || null;
+    const pillMap = { proposed: '待填写', filled: '待确认结果', done: '已确认回访', retry: '需二次回访' };
+    const title = round <= 1 ? '领养回访约定' : '二次回访约定';
+    const answers = a
+      ? `<div class="fu-answers">
+          <div class="fu-answers-head">领养人填写的近况</div>
+          <div class="fu-answer"><span>状态</span><b>${escapeHTML(a.adapt)}</b></div>
+          <div class="fu-answer"><span>饮食</span><b>${escapeHTML(a.eat)}</b></div>
+          <div class="fu-answer"><span>健康</span><b>${escapeHTML(a.health)}</b></div>
+          ${a.note ? `<div class="fu-answer"><span>留言</span><b>${escapeHTML(a.note)}</b></div>` : ''}
+        </div>`
+      : '';
+    let result = '';
+    if (r && r.level) {
+      const good = r.level === 'good';
+      result = `<div class="fu-result ${good ? 'good' : 'follow'}">
+          <div class="fu-result-head">${icon(good ? 'check' : 'clock')}${good ? '回访结果：适应良好，回访通过' : '回访结果：需要继续跟进'}</div>
+          ${r.note ? `<div class="fu-result-note">送养方备注：${escapeHTML(r.note)}</div>` : ''}
+          <div class="fu-result-stamp">${good ? '已确认回访 · 爱宠很适应' : '已顺延 14 天 · 约定二次回访'}</div>
+        </div>`;
+    }
+    let footExtra = '';
+    let cta = '';
+    if (status === 'proposed') {
+      if (!isOwner) {
+        cta = `<button class="fu-cta" type="button" data-chat-fu="fill" data-msg-index="${index}">填写回访信息</button>`;
+      } else {
+        footExtra = `<span class="fu-wait">已发出 · 等待领养人填写</span>`;
+      }
+    } else if (status === 'filled') {
+      if (isOwner) {
+        cta = `<button class="fu-cta" type="button" data-chat-fu="result" data-msg-index="${index}">填写回访结果</button>`;
+      } else {
+        footExtra = `<span class="fu-wait">已提交 · 等待送养方确认</span>`;
+      }
+    } else if (status === 'retry' && isOwner) {
+      cta = `<button class="fu-cta retry" type="button" data-chat-fu="next" data-msg-index="${index}">${
+        round <= 1 ? '发起二次回访' : '再发起一次回访'
+      }</button>`;
+    }
+    return `<div class="chat-fu-row">
+      <div class="fu-card fu-${status}">
+        <div class="fu-brand">
+          <span class="fu-mark">${icon('paw', 'fill')}</span>
+          <span class="fu-brand-name">领养回访</span>
+          <span class="fu-brand-sub">平台见证 · ${followupRoundName(round)}</span>
+          <span class="fu-pill">${pillMap[status] || ''}</span>
+        </div>
+        <div class="fu-title">${title}</div>
+        <div class="fu-prod">
+          <img class="fu-thumb" src="${escapeHTML(fuThumbSrc(card))}" alt="${escapeHTML(card.name)}">
+          <div class="fu-prod-main">
+            <div class="fu-prod-name">${escapeHTML(card.name)} · ${escapeHTML(card.breed)} · 已到新家</div>
+            <div class="fu-prod-due">回访日：${escapeHTML(f.dueLabel || followupDueLabel(round))}</div>
+          </div>
+        </div>
+        <ul class="fu-points">
+          <li><mark>低打扰回访</mark>：只了解它的近况，不影响你的正常生活。</li>
+          <li><mark>双向约定</mark>：送养方按约回访，领养人如实填写，平台留档。</li>
+          <li><mark>温暖兜底</mark>：遇到困难随时联系送养方，不遗弃、不转卖。</li>
+        </ul>
+        ${answers}${result}
+        <div class="fu-foot">
+          <span class="fu-lock">${icon('lock')} 平台记录 · 双方确认后生效</span>
+          ${footExtra}${cta}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function fuPetRowHTML(card, sub) {
+    return `<div class="fu-pet">
+      <img src="${escapeHTML(fuThumbSrc(card))}" alt="${escapeHTML(card.name)}">
+      <div><b>${escapeHTML(card.name)}</b><span>${escapeHTML(sub)}</span></div>
+    </div>`;
+  }
+
+  function fuChipGroupHTML(field, label, options, current) {
+    return `<div class="fu-field">
+      <div class="fu-label">${label}</div>
+      <div class="fu-chips">
+        ${options
+          .map(
+            (v) =>
+              `<button class="fu-chip ${current === v ? 'on' : ''}" type="button" data-fu-pick="${field}" data-fu-val="${escapeHTML(
+                v
+              )}">${escapeHTML(v)}</button>`
+          )
+          .join('')}
+      </div>
+    </div>`;
+  }
+
+  function openFollowupInfoSheet(app, card, index) {
+    const f = app.chat[index] && app.chat[index].followup;
+    if (!f) return;
+    const round = f.round || 1;
+    followupDraft = { appId: app.id, index, adapt: '', eat: '', health: '', note: '' };
+    openSheet(
+      'followupInfo',
+      '',
+      sheetTop(`填写回访信息<small>${followupRoundName(round)} · ${escapeHTML(followupDueLabel(round))}</small>`) +
+        `<div class="sheet-inner fu-form">
+          ${fuPetRowHTML(card, `${card.breed} · 已到新家 · 内容只对送养方可见`)}
+          <p class="fu-intro">${icon('info')} 如实填写它最近的近况，送养方确认后会生成回访记录；遇到困难也可以在这里说明。</p>
+          ${fuChipGroupHTML('adapt', '它现在适应得怎么样？', FU_ADAPT_OPTIONS, '')}
+          ${fuChipGroupHTML('eat', '饮食和排便正常吗？', FU_EAT_OPTIONS, '')}
+          ${fuChipGroupHTML('health', '最近健康状况', FU_HEALTH_OPTIONS, '')}
+          <div class="fu-field">
+            <div class="fu-label">想对送养方说 <span>选填</span></div>
+            <textarea id="fuNote" class="fu-note" maxlength="120" placeholder="比如：它已经会自己上床睡觉了…"></textarea>
+          </div>
+          <button class="primary-btn" id="fuInfoSubmit" type="button">提交回访信息</button>
+          <p class="fu-foot-note">${icon('lock')} 填写内容仅送养方可见；提交后由送养方确认，记录留存平台</p>
+        </div>`
+    );
+  }
+
+  function openFollowupResultSheet(app, card, index) {
+    const f = app.chat[index] && app.chat[index].followup;
+    if (!f) return;
+    const a = f.adopter || {};
+    const round = f.round || 1;
+    followupDraft = { appId: app.id, index, level: '', note: '' };
+    openSheet(
+      'followupResult',
+      '',
+      sheetTop(`填写回访结果<small>${followupRoundName(round)} · 由送养方确认</small>`) +
+        `<div class="sheet-inner fu-form">
+          ${fuPetRowHTML(card, `${card.breed} · 领养人已填写近况`)}
+          <div class="fu-recap">
+            <div class="fu-recap-head">领养人填写的近况</div>
+            <div class="fu-answer"><span>状态</span><b>${escapeHTML(a.adapt || '—')}</b></div>
+            <div class="fu-answer"><span>饮食</span><b>${escapeHTML(a.eat || '—')}</b></div>
+            <div class="fu-answer"><span>健康</span><b>${escapeHTML(a.health || '—')}</b></div>
+            ${a.note ? `<div class="fu-answer"><span>留言</span><b>${escapeHTML(a.note)}</b></div>` : ''}
+          </div>
+          <div class="fu-field">
+            <div class="fu-label">回访结果 <span>必选</span></div>
+            <div class="fu-chips fu-level-chips">
+              <button class="fu-chip" type="button" data-fu-pick="level" data-fu-val="good">适应良好，回访通过</button>
+              <button class="fu-chip" type="button" data-fu-pick="level" data-fu-val="follow">需要跟进，安排二次回访</button>
+            </div>
+          </div>
+          <p class="fu-intro" id="fuResultHint">${icon('info')} 选择「需要跟进」后，本次回访顺延 14 天，平台会记录并约定二次回访。</p>
+          <div class="fu-field">
+            <div class="fu-label">回访备注 <span>选填 · 仅双方可见</span></div>
+            <textarea id="fuResultNote" class="fu-note" maxlength="120" placeholder="比如：已经能主动吃饭，状态不错…"></textarea>
+          </div>
+          <button class="primary-btn" id="fuResultSubmit" type="button">提交回访结果</button>
+        </div>`
+    );
+  }
+
+  function pushOwnerFollowupCard(app, round) {
+    const lead =
+      round <= 1
+        ? '到领养后的第 7 天回访日啦～我发一张回访约定卡片，你填一下它最近的近况，我确认后这次回访就完成。'
+        : '按上次的约定，今天再做一次回访～还是填一下这张卡片，看看它最近适应得怎么样。';
+    app.chat.push({ from: 'owner', type: 'text', time: chatTimeNow(), text: lead });
+    app.chat.push({
+      from: 'system',
+      type: 'system',
+      time: chatTimeNow(),
+      text: '平台已生成领养回访约定：送养方按约回访，领养人如实填写，回访结果由平台留存。',
+    });
+    app.chat.push({ from: 'owner', type: 'followup', time: chatTimeNow(), followup: makeFollowup(round) });
+    app.updatedAt = Date.now();
+    saveState();
+    if (chatOpen && currentChatAppId === app.id) renderChat();
+  }
+
+  function sendFollowupCard(app) {
+    const last = latestFollowup(app);
+    let round = 1;
+    if (last) {
+      if (last.msg.followup.status !== 'retry') {
+        showToast('上一张回访卡还没处理完');
+        return;
+      }
+      round = (last.msg.followup.round || 1) + 1;
+    }
+    pushOwnerFollowupCard(app, round);
+    showToast(round <= 1 ? '回访约定卡片已发出，领养人填写后会同步给你' : '下一次回访约定卡片已发出');
+  }
+
+  function applyFollowupResult(app, msg, result) {
+    const f = msg.followup;
+    if (!f) return;
+    const good = result.level === 'good';
+    const round = f.round || 1;
+    f.status = good ? 'done' : 'retry';
+    f.result = { level: good ? 'good' : 'follow', note: result.note || '', at: Date.now() };
+    app.chat.push(
+      good
+        ? {
+            from: 'system',
+            type: 'system',
+            tone: 'ok',
+            notify: true,
+            time: chatTimeNow(),
+            text: `已确认回访：爱宠很适应 ✓ ${followupRoundName(round)}完成，平台已留存回访记录。`,
+          }
+        : {
+            from: 'system',
+            type: 'system',
+            tone: 'warn',
+            notify: true,
+            time: chatTimeNow(),
+            text: '回访结果：需要继续跟进。本次回访顺延 14 天，平台已记录并约定二次回访。',
+          }
+    );
+    app.updatedAt = Date.now();
+    saveState();
+    if (chatOpen && currentChatAppId === app.id) renderChat();
+  }
+
+  // 单机演示：送养方为模拟角色，按领养人填写的近况自动给出回访结果
+  function simulateOwnerFollowupReview(app, msg) {
+    const f = msg.followup;
+    if (!f || !f.adopter) return;
+    const a = f.adopter;
+    const good =
+      a.adapt.indexOf('很适应') === 0 ||
+      (a.adapt.indexOf('基本适应') === 0 && a.eat === '正常' && a.health.indexOf('健康') === 0);
+    const round = f.round || 1;
+    typingApps.add(app.id);
+    if (chatOpen && currentChatAppId === app.id) renderChat();
+    setTimeout(() => {
+      typingApps.delete(app.id);
+      const liveMsg =
+        app.chat.find((m) => m === msg) ||
+        app.chat.find((m) => m.type === 'followup' && m.followup && (m.followup.round || 1) === round);
+      if (!liveMsg || liveMsg.followup.status !== 'filled' || isLiveApp(app)) {
+        if (chatOpen && currentChatAppId === app.id) renderChat();
+        return;
+      }
+      applyFollowupResult(app, liveMsg, {
+        level: good ? 'good' : 'follow',
+        note: good
+          ? '状态不错，继续按之前说的方法照顾就好，有变化随时在站内告诉我。'
+          : '刚换环境还需要一点时间，我们保持联系，14 天后再回访一次看看。',
+      });
+      if (!good && round < 2) {
+        typingApps.add(app.id);
+        if (chatOpen && currentChatAppId === app.id) renderChat();
+        setTimeout(() => {
+          typingApps.delete(app.id);
+          const last = latestFollowup(app);
+          if (!last || last.msg !== liveMsg || last.msg.followup.status !== 'retry' || isLiveApp(app)) {
+            if (chatOpen && currentChatAppId === app.id) renderChat();
+            return;
+          }
+          pushOwnerFollowupCard(app, round + 1);
+        }, 2600);
+      }
+    }, 1600);
+  }
+
+  function submitFollowupInfo() {
+    if (!followupDraft) return;
+    const app = findApplication(followupDraft.appId);
+    const msg = app && app.chat ? app.chat[followupDraft.index] : null;
+    if (!app || !msg || !msg.followup) return;
+    const d = followupDraft;
+    if (!d.adapt || !d.eat || !d.health) {
+      showToast('请先选完三项近况再提交');
+      return;
+    }
+    if (msg.followup.status !== 'proposed') return;
+    const noteEl = $('#fuNote');
+    const note = (noteEl ? noteEl.value : '').trim();
+    msg.followup.status = 'filled';
+    msg.followup.adopter = { adapt: d.adapt, eat: d.eat, health: d.health, note, at: Date.now() };
+    app.chat.push({
+      from: 'system',
+      type: 'system',
+      time: chatTimeNow(),
+      text: `领养人已填写第 ${msg.followup.round || 1} 次回访信息，等待送养方确认回访结果。`,
+    });
+    app.updatedAt = Date.now();
+    followupDraft = null;
+    closeSheet();
+    saveState();
+    if (chatOpen && currentChatAppId === app.id) renderChat();
+    showToast('回访信息已提交，等待送养方确认回访结果');
+    if (!isLiveApp(app)) simulateOwnerFollowupReview(app, msg);
+  }
+
+  function submitFollowupResult() {
+    if (!followupDraft) return;
+    const app = findApplication(followupDraft.appId);
+    const msg = app && app.chat ? app.chat[followupDraft.index] : null;
+    if (!app || !msg || !msg.followup) return;
+    const d = followupDraft;
+    if (!d.level) {
+      showToast('请先选择回访结果');
+      return;
+    }
+    if (msg.followup.status !== 'filled') return;
+    const noteEl = $('#fuResultNote');
+    const note = (noteEl ? noteEl.value : '').trim();
+    followupDraft = null;
+    closeSheet();
+    applyFollowupResult(app, msg, { level: d.level, note });
+    showToast(d.level === 'good' ? '已确认回访：爱宠很适应' : '已记录：顺延 14 天二次回访');
+  }
+
+  function handleFollowupAction(action, index) {
+    const app = findApplication(currentChatAppId);
+    if (!app) return;
+    const card = getCard(app.cardId);
+    if (!card) return;
+    const msg = app.chat[index];
+    if (!msg || msg.type !== 'followup' || !msg.followup) return;
+    const f = msg.followup;
+    const role = chatRoleFor(app);
+    if (action === 'fill') {
+      if (role === 'owner' || f.status !== 'proposed') return;
+      openFollowupInfoSheet(app, card, index);
+      return;
+    }
+    if (action === 'result') {
+      if (role !== 'owner' || f.status !== 'filled') return;
+      openFollowupResultSheet(app, card, index);
+      return;
+    }
+    if (action === 'next') {
+      if (role !== 'owner' || f.status !== 'retry') return;
+      sendFollowupCard(app);
+    }
+  }
+
+  function handleFollowupQuick(app) {
+    const role = chatRoleFor(app);
+    if (role === 'owner') {
+      sendFollowupCard(app);
+      return;
+    }
+    if (isLiveApp(app)) {
+      showToast('回访约定卡片由送养方在回访日发送');
+      return;
+    }
+    const last = latestFollowup(app);
+    let round = 1;
+    if (last) {
+      if (last.msg.followup.status !== 'retry') {
+        showToast('这张回访卡还没处理完');
+        return;
+      }
+      round = (last.msg.followup.round || 1) + 1;
+    }
+    pushChat(app, {
+      from: 'applicant',
+      type: 'text',
+      text: round <= 1 ? '它最近适应得挺好的，到回访日了吗？' : '到了约定的回访时间，它最近又有进步啦～',
+    });
+    queuePeerMessages(app, [
+      {
+        from: 'owner',
+        type: 'text',
+        text:
+          round <= 1
+            ? '对呀，正好到第 7 天回访日。我发你一张回访约定卡片，填一下它最近的近况～'
+            : '时间到了，我们按约定再做一次回访。你填一下这张卡片，我看看它最近怎么样。',
+      },
+      {
+        from: 'system',
+        type: 'system',
+        text: '平台已生成领养回访约定：送养方按约回访，领养人如实填写，回访结果由平台留存。',
+      },
+      { from: 'owner', type: 'followup', followup: makeFollowup(round) },
+    ]);
+  }
+
   function meetupCardHTML(msg, index, canAct) {
     const m = msg.meetup || {};
     const accepted = m.status === 'accepted';
@@ -2952,9 +3369,14 @@
     const html = app.chat
       .map((msg, index) => {
         if (msg.from === 'system' || msg.type === 'system') {
-          return `<div class="chat-sys ${msg.tone === 'ok' ? 'ok' : ''}">${escapeHTML(msg.text)}</div>`;
+          return `<div class="chat-sys ${msg.tone === 'ok' ? 'ok' : msg.tone === 'warn' ? 'warn' : ''}">${escapeHTML(
+            msg.text
+          )}</div>`;
         }
         const mine = msg.from === myRole;
+        if (msg.type === 'followup' && msg.followup) {
+          return followupCardHTML(app, card, msg, index, myRole === 'owner');
+        }
         if (msg.type === 'meetup') {
           const canAct = !mine && msg.meetup && msg.meetup.status !== 'accepted';
           return `<div class="chat-row ${mine ? 'me' : 'other'}">${mine ? '' : peerAva}<div class="chat-bubble meet-bubble">${meetupCardHTML(msg, index, canAct)}</div></div>`;
@@ -2987,6 +3409,7 @@
       if (!gotPhoto) items.push({ key: 'askphoto', label: card.species === 'cat' ? '请发家里封窗照片' : '请发住家环境照片' });
       if (!hasMeet) items.push({ key: 'meet', label: '发见面邀请' });
       if (accepted) items.push({ key: 'confirm', label: '好的，到时见' });
+      if (accepted && !latestFollowup(app)) items.push({ key: 'followup', label: '发起领养回访' });
       items.push({ key: 'chealth', label: '说明健康状况' });
       items.push({ key: 'agree', label: '合适的话约时间接它' });
       return items;
@@ -2997,6 +3420,7 @@
     if (!hasPhoto) items.push({ key: 'photo', label: card.species === 'cat' ? '发送家里封窗照片' : '发送家里环境照片' });
     if (!hasMeet) items.push({ key: 'meet', label: '约时间见面' });
     if (accepted) items.push({ key: 'thanks', label: '好的，我会准时到' });
+    if (accepted && !latestFollowup(app) && !isLiveApp(app)) items.push({ key: 'followup', label: '领养回访' });
     items.push({ key: 'health', label: '它最近健康吗？' });
     if (!hasMeet) items.push({ key: 'home', label: '什么时候能接它回家？' });
     return items;
@@ -3191,6 +3615,10 @@
     const role = chatRoleFor(app);
     const live = isLiveApp(app);
 
+    if (key === 'followup') {
+      handleFollowupQuick(app);
+      return;
+    }
     if (key === 'photo') {
       openPickSheet('chat');
       return;
@@ -4344,6 +4772,11 @@
   });
 
   chatScroll.addEventListener('click', (event) => {
+    const fuBtn = event.target.closest('[data-chat-fu]');
+    if (fuBtn) {
+      handleFollowupAction(fuBtn.dataset.chatFu, Number(fuBtn.dataset.msgIndex));
+      return;
+    }
     const btn = event.target.closest('[data-chat-meet]');
     if (!btn) return;
     handleMeetupAction(btn.dataset.chatMeet, Number(btn.dataset.msgIndex));
@@ -4482,6 +4915,35 @@
       }
       if (event.target.closest('#pickConfirmBtn')) {
         confirmPick();
+        return;
+      }
+      return;
+    }
+
+    if (sheetType === 'followupInfo' || sheetType === 'followupResult') {
+      const pick = event.target.closest('[data-fu-pick]');
+      if (pick && followupDraft) {
+        const field = pick.dataset.fuPick;
+        followupDraft[field] = pick.dataset.fuVal;
+        const group = pick.closest('.fu-chips');
+        if (group) group.querySelectorAll('.fu-chip').forEach((b) => b.classList.toggle('on', b === pick));
+        if (field === 'level') {
+          const hint = $('#fuResultHint');
+          if (hint) {
+            hint.innerHTML =
+              pick.dataset.fuVal === 'good'
+                ? `${icon('info')} 选择「适应良好」后，本次回访确认通过，平台会生成已确认回访记录。`
+                : `${icon('info')} 选择「需要跟进」后，本次回访顺延 14 天，平台会记录并约定二次回访。`;
+          }
+        }
+        return;
+      }
+      if (event.target.closest('#fuInfoSubmit')) {
+        submitFollowupInfo();
+        return;
+      }
+      if (event.target.closest('#fuResultSubmit')) {
+        submitFollowupResult();
         return;
       }
       return;
@@ -4993,10 +5455,20 @@
     if (n.type === 'message') {
       if (chatOpen && currentChatAppId === n.app.id) return;
       const m = n.msg || {};
-      if (m.from === 'system') return;
+      if (m.from === 'system') {
+        if (m.notify && m.text) showToast(m.text, 4200);
+        return;
+      }
       const fromOwner = m.from === 'owner';
       const who = fromOwner ? '送养方' : n.app.name || '申请人';
-      const text = m.type === 'text' ? m.text : m.type === 'image' ? '[发来一张照片]' : '发来了见面邀请';
+      const text =
+        m.type === 'text'
+          ? m.text
+          : m.type === 'image'
+          ? '[发来一张照片]'
+          : m.type === 'followup'
+          ? '发来了领养回访约定卡片'
+          : '发来了见面邀请';
       showToast(`${who}：${text}`, 3800);
       return;
     }
